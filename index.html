@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'self'; base-uri 'self'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <base href="/cmoraras/">
+  <title>SIAF-CMO Enfermedades Raras</title>
+  <link rel="icon" href="src/cmo-ds/favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#14203a">
+  <link rel="stylesheet" href="src/styles.css">
+  <script type="application/json" id="cmo-app-meta">
+  {
+    "schema": "cmo-app-meta/1",
+    "id": "cmo-raras",
+    "name": "SIAF-CMO Enfermedades Raras",
+    "appVersion": "1.0.0",
+    "algorithm": null,
+    "status": "released",
+    "releaseDate": "2026-12-18",
+    "clinicalReviewDate": null,
+    "credits": [
+      { "role": "Desarrollo digital", "name": "Dr. Ramón Morillo Verdugo" },
+      { "role": "Modelo clínico", "name": "Grupo de trabajo (coords. R. Morillo Verdugo y M. Climente Martí), proyecto MAPEX-SEFH: Adaptación del Modelo de Atención Farmacéutica CMO al Paciente con Enfermedades Raras" }
+    ],
+    "model": "Basado en el modelo CMO: Capacidad, Motivación y Oportunidad. Las adaptaciones del modelo CMO son propiedad de la Sociedad Española de Farmacia Hospitalaria (SEFH).",
+    "website": "https://ramonmorillo.es",
+    "copyright": null,
+    "designSystem": "0.3.0"
+  }
+  </script>
+  <script type="module" src="src/cmo-ds/cmo-author-signature.js"></script>
+</head>
+<body class="cmo-scope">
+  <header class="app-header">
+    <div><div class="cmo-strata" aria-hidden="true"><i></i><i></i><i></i></div><span class="eyebrow">Metodología CMO · MAPEX-SEFH</span><h1>CMO Enfermedades Raras</h1><p>Evaluación farmacéutica estructurada y validada por el profesional para pacientes con enfermedades raras, basada en la metodología CMO (Capacidad–Motivación–Oportunidad) del proyecto MAPEX de la SEFH.</p></div>
+    <div class="header-actions"><div class="privacy-pill">Análisis local · datos seudonimizados</div><button type="button" id="newCase" class="secondary">Nueva evaluación</button></div>
+  </header>
+
+  <nav class="stepper" aria-label="Etapas de la evaluación">
+    <ol>
+      <li><button type="button" data-go="1"><span>1</span>Inicio</button></li>
+      <li><button type="button" data-go="2"><span>2</span>Historia clínica</button></li>
+      <li><button type="button" data-go="3"><span>3</span>Revisión</button></li>
+      <li><button type="button" data-go="4"><span>4</span>Estratificación</button></li>
+      <li><button type="button" data-go="5"><span>5</span>Necesidades</button></li>
+      <li><button type="button" data-go="6"><span>6</span>Intervenciones</button></li>
+      <li><button type="button" data-go="7"><span>7</span>Informe</button></li>
+    </ol>
+  </nav>
+
+  <main>
+    <section class="stage active" data-stage="1">
+      <div class="stage-heading"><span>Paso 1 de 7</span><h2>Iniciar una evaluación</h2><p>Identifique el contexto profesional y elija cómo cumplimentar la historia clínica.</p></div>
+      <div class="panel identity-grid">
+        <label>Hospital o centro sanitario<input id="hospital" maxlength="200" placeholder="Hospital o centro sanitario" aria-describedby="validation"></label>
+        <label>Farmacéutico/a responsable<input id="pharmacist" maxlength="200" placeholder="Nombre del profesional" aria-describedby="validation"></label>
+        <label>Identificador seudonimizado <small>Opcional · no use nombre, NHC, DNI ni CIP</small><input id="pseudo" maxlength="60" autocomplete="off" placeholder="Código interno sin datos identificativos"></label>
+        <p id="validation" class="error-text full" aria-live="assertive"></p>
+      </div>
+      <p class="notice">Use solo datos seudonimizados. En equipos compartidos, borre los casos guardados al terminar: el almacenamiento local no está cifrado.</p>
+      <h3 class="choice-title">¿Cómo desea iniciar la evaluación?</h3>
+      <div class="entry-options">
+        <article class="entry-card"><span class="card-icon" aria-hidden="true">✎</span><h3>Estratificación manual</h3><p>Complete las 18 variables del modelo a partir de información clínica validada.</p><button type="button" id="startManual" class="primary">Comenzar manualmente</button></article>
+        <article class="entry-card"><span class="card-icon" aria-hidden="true">≡</span><h3>Análisis asistido del texto clínico</h3><p>Detecte propuestas con el analizador local (sin conexión) y revíselas en una tabla antes de incorporarlas.</p><button type="button" id="startAssisted" class="primary">Analizar texto clínico</button></article>
+      </div>
+      <aside id="assistantPanel" class="panel assistant-panel" hidden>
+        <h3>Análisis asistido</h3>
+        <p class="notice">Pegue únicamente texto previamente seudonimizado. El análisis es local y determinista: no se envía a ningún servicio y el texto no se guarda. La herramienta ayuda a cumplimentar: no decide ni valida datos clínicos. Ninguna propuesta se incorpora sin su confirmación; la ausencia de información nunca se interpreta como respuesta negativa. El diagnóstico de una enfermedad rara no genera por sí solo propuestas de gravedad, dependencia, complejidad, adherencia ni necesidades sociales.</p>
+        <label for="clinicalText">Texto clínico seudonimizado</label><textarea id="clinicalText" placeholder="Pegue aquí el texto clínico sin nombres, NHC, DNI, fechas completas, dirección ni teléfono"></textarea>
+        <button type="button" id="extract">Analizar localmente</button>
+        <div id="extractSummary" class="extract-summary" hidden></div><div id="extractResults"></div>
+        <div class="stage-actions"><button type="button" id="continueAssisted" class="primary" hidden>Continuar a historia clínica</button></div>
+      </aside>
+    </section>
+
+    <section class="stage" data-stage="2">
+      <div class="stage-heading"><span>Paso 2 de 7</span><h2>Historia clínica</h2><p>Revise y complete los datos. Una variable sin respuesta queda «Pendiente»: nunca se interpreta como «No» ni como 0 puntos.</p></div>
+      <section class="panel completion" aria-live="polite"><div class="completion-text"><strong id="completionCount">0 de 17</strong> variables puntuables completadas <span id="completionInfo" class="muted"></span></div><div class="completion-bar" role="progressbar" aria-labelledby="completionCount" aria-valuemin="0" aria-valuemax="17" aria-valuenow="0"><i id="completionFill"></i></div></section>
+      <section class="panel"><h3>Enfermedad rara principal</h3><p class="help">Registro informativo: el diagnóstico no puntúa en el modelo. Escriba libremente; las sugerencias son entidades mencionadas en el documento.</p>
+        <div class="form-row">
+          <label>Enfermedad rara principal<input id="diseaseName" maxlength="160" list="diseaseSuggestions" autocomplete="off" placeholder="Texto libre"></label>
+          <label>Grupo contemplado por el modelo<select id="diseaseGroup"></select></label>
+          <label>Situación diagnóstica<select id="diagnosis"><option value="">No registrada</option><option value="confirmed">Diagnóstico confirmado</option><option value="suspected">En estudio / sospecha diagnóstica</option></select></label>
+        </div><datalist id="diseaseSuggestions"></datalist><p id="scopeWarning" class="warning" hidden>Enfermedad no incluida en los cuatro grupos contemplados por la adaptación del modelo (p. 10). Puede aplicarse con criterio profesional; quedará indicado en el informe.</p></section>
+      <div id="variables"></div>
+      <div class="stage-actions"><button type="button" data-back="1" class="secondary">Volver</button><button type="button" data-next="3" class="primary">Revisar datos</button></div>
+    </section>
+
+    <section class="stage" data-stage="3">
+      <div class="stage-heading"><span>Paso 3 de 7</span><h2>Revisión</h2><p>Compruebe la información antes de ejecutar el motor clínico determinista. Pulse «Editar» para corregir cualquier respuesta.</p></div>
+      <section class="status"><div><span id="reviewCompleted">0</span><small>Variables completadas</small></div><div><span id="reviewPending">0</span><small>Pendientes</small></div><div><span id="reviewAssisted">0</span><small>Procedentes del análisis asistido</small></div><div><span id="reviewDisease">No indicada</span><small>Enfermedad principal</small></div></section>
+      <section class="panel table-wrap"><table class="review-detail"><thead><tr><th scope="col">Variable</th><th scope="col">Respuesta</th><th scope="col">Puntos</th><th scope="col">Estado</th><th scope="col">Procedencia</th><th scope="col"><span class="sr-only">Acción</span></th></tr></thead><tbody id="detail"></tbody></table></section>
+      <div class="stage-actions"><button type="button" data-back="2" class="secondary">Editar historia</button><button type="button" data-next="4" class="primary">Continuar a estratificación</button></div>
+    </section>
+
+    <section class="stage" data-stage="4">
+      <div class="stage-heading"><span>Paso 4 de 7</span><h2>Estratificación CMO</h2><p>Resultado del mismo motor clínico para cualquier modalidad de entrada. El resultado del algoritmo se conserva siempre.</p></div>
+      <section class="status"><div><span id="score">0/42</span><small>Puntuación</small></div><div><span id="calcPriority">P3</span><small>Prioridad algorítmica</small></div><div><span id="priority">P3</span><small>Prioridad final</small></div><div><span id="provisional">Provisional</span><small>Estado</small></div></section>
+      <section class="panel"><h3>Explicación del resultado</h3><p id="explanation"></p><p id="auto" class="auto-rule" hidden></p><p id="pendingImpact" class="notice" hidden></p><ul id="reviewWarnings" class="warning" hidden></ul><p id="validatedInfo" class="help"></p></section>
+      <section class="panel"><h3>Modificación clínica justificada</h3><p class="help" id="overrideHelp"></p><div class="form-row"><label>Prioridad final profesional<select id="overridePriority"><option value="">Sin modificación (se mantiene la algorítmica)</option><option value="P1">Prioridad 1</option><option value="P2">Prioridad 2</option><option value="P3">Prioridad 3</option></select></label><label>Motivo<input id="overrideMotive" maxlength="200" placeholder="Motivo del cambio (obligatorio)"></label></div><label>Justificación<textarea id="overrideJustification" maxlength="2000" placeholder="Justificación obligatoria (mínimo 12 caracteres; 40 si se disminuye el nivel)"></textarea></label><p id="overrideError" class="error-text" aria-live="polite"></p></section>
+      <section class="panel"><h3>Validar estratificación</h3><p class="help">Si modifica datos después de validar, la validación queda anulada y debe repetirse.</p><button type="button" id="finish" class="primary">Validar y finalizar</button><div id="pendingDialog" class="dialog" role="dialog" aria-modal="true" aria-labelledby="pendingTitle" tabindex="-1" hidden><h3 id="pendingTitle">Variables pendientes</h3><p>Existen <span id="pendingCount"></span> variables pendientes. El resultado solo puede validarse como provisional.</p><ul id="pendingList"></ul><button type="button" id="backToForm">Volver al formulario</button><button type="button" id="finishProvisional">Validar como provisional</button></div></section>
+      <div class="stage-actions"><button type="button" data-back="3" class="secondary">Volver a revisión</button><button type="button" data-next="5" class="primary">Ver necesidades</button></div>
+    </section>
+
+    <section class="stage" data-stage="5"><div class="stage-heading"><span>Paso 5 de 7</span><h2>Necesidades detectadas</h2><p>Variables confirmadas que han puntuado, agrupadas por las dimensiones del modelo, junto con la variable informativa cuando señala dificultades. Las variables farmacoterapéuticas constituyen las necesidades farmacoterapéuticas.</p></div><div id="needs"></div><div class="stage-actions"><button type="button" data-back="4" class="secondary">Volver</button><button type="button" data-next="6" class="primary">Revisar intervenciones</button></div></section>
+    <section class="stage" data-stage="6"><div class="stage-heading"><span>Paso 6 de 7</span><h2>Intervenciones farmacéuticas</h2><p>Actuaciones del documento (Tablas 5–7) para la prioridad final. Son acumulativas (p. 20): Prioridad 1 incluye las de Prioridad 2 y 3; Prioridad 2 incluye las de Prioridad 3. No se añaden recomendaciones farmacológicas.</p></div><section id="actions" class="panel"></section><section class="panel"><h3>Plan de seguimiento</h3><p id="periodicityText" class="periodicity"></p><div class="form-row"><label>Próxima valoración prevista <small>Opcional</small><input id="nextReview" type="date"></label></div><label>Observaciones <small>Opcional · sin datos identificativos</small><textarea id="planNotes" maxlength="2000" placeholder="Coordinación con otros profesionales, aspectos a revisar…"></textarea></label><label>Acuerdos con el paciente o cuidador <small>Opcional · sin datos identificativos</small><textarea id="planAgreements" maxlength="2000" placeholder="Objetivos y compromisos acordados"></textarea></label></section><div class="stage-actions"><button type="button" data-back="5" class="secondary">Volver</button><button type="button" data-next="7" class="primary">Preparar informe</button></div></section>
+    <section class="stage" data-stage="7"><div class="stage-heading"><span>Paso 7 de 7</span><h2>Informe</h2><p>Todos los formatos (texto para historia clínica, TXT, PDF e impresión) se generan a partir de la misma estructura de datos.</p></div>
+      <section class="panel report-panel"><h3>Informes</h3>
+        <p id="reportBlocked" class="warning" hidden></p>
+        <div class="button-group report-actions"><button type="button" id="copyHce" class="primary">Copiar informe para historia clínica</button><button type="button" id="downloadPdf" class="primary">Descargar PDF</button><button type="button" id="print" class="secondary">Imprimir</button><button type="button" id="summary" class="secondary">Descargar texto (.txt)</button></div>
+        <p id="copyStatus" class="copy-status" role="status" aria-live="polite"></p>
+        <details><summary>Ver texto para historia clínica</summary><textarea id="hceText" class="hce-text" readonly spellcheck="false" aria-label="Texto para historia clínica"></textarea></details>
+      </section>
+      <div id="finalResult" aria-live="polite"></div>
+      <section class="panel manage-panel"><h3>Gestión local de casos</h3><p class="help">Los casos se guardan solo en este navegador (clave propia de esta herramienta; no se borran datos de otras herramientas). No están cifrados: en equipos compartidos, bórrelos al terminar.</p><div class="button-group"><button type="button" id="save">Guardar caso</button><button type="button" id="exportJson" class="secondary">Exportar JSON</button><button type="button" id="exportCsv" class="secondary">Exportar CSV</button><label class="file-button secondary">Importar JSON<input id="import" type="file" accept="application/json,.json"></label><button type="button" id="clear" class="danger">Borrar todos los casos</button></div><ul id="saved" class="saved-list"></ul></section>
+      <section class="panel warning"><h3>Aviso profesional</h3><p>Herramienta de apoyo profesional, no diagnóstica, no prescriptiva, no sustitutiva del juicio clínico, no producto sanitario certificado y pendiente de validación asistencial.</p></section><div class="stage-actions"><button type="button" data-back="6" class="secondary">Volver</button></div></section>
+    <div id="live" class="sr-only" aria-live="polite"></div>
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  </main>
+  <footer class="site-footer">
+    <p>Herramienta basada en la metodología <strong>CMO (Capacidad–Motivación–Oportunidad)</strong> del proyecto <strong>MAPEX de la Sociedad Española de Farmacia Hospitalaria (SEFH)</strong>. Referencia científica del modelo: <cite id="modelCitation"></cite></p>
+    <p>Primera versión: diciembre de 2026. <strong>Versión <span id="appVersion">1.0.0</span></strong> · modelo v<span id="modelVersion">1.0</span>.</p>
+    <cmo-author-signature meta="cmo-app-meta"><p>Desarrollo digital: Dr. Ramón Morillo Verdugo · <a href="https://ramonmorillo.es">ramonmorillo.es</a></p></cmo-author-signature>
+    <section class="legal-footer" aria-labelledby="legalTitle">
+      <h2 id="legalTitle">Aviso legal</h2>
+      <p><strong>Autoría.</strong> El desarrollo digital es obra del Dr. Ramón Morillo Verdugo. La autoría científica del modelo corresponde al grupo de trabajo que elaboró el documento de adaptación del modelo CMO a enfermedades raras en el marco del proyecto MAPEX-SEFH. Esta aplicación es una implementación informática independiente y <strong>no ha sido validada, certificada ni aprobada por la SEFH</strong>.</p>
+      <p><strong>Naturaleza.</strong> Herramienta de apoyo a la decisión para profesionales sanitarios. No es diagnóstica ni prescriptiva, no sustituye el juicio clínico y debe validarse por el centro antes de su implantación asistencial. <strong>No es un producto sanitario certificado</strong> conforme al Reglamento (UE) 2017/745. Su uso no exime al profesional de su responsabilidad clínica, deontológica y legal.</p>
+      <p><strong>Protección de datos.</strong> Funciona íntegramente en el navegador, sin servidor, sin cookies, sin analítica, sin telemetría y sin envío de datos a terceros. Utilice únicamente identificadores seudonimizados. Los casos guardados permanecen solo en este navegador (almacenamiento local, sin cifrar) hasta que se borran. Otras herramientas publicadas en el mismo dominio comparten el origen del navegador: la separación por claves evita colisiones, pero no es un aislamiento de seguridad. Esta descripción técnica no sustituye la evaluación de protección de datos ni la autorización del centro (RGPD y LOPDGDD).</p>
+      <p><strong>Historia clínica.</strong> El texto copiado y el PDF son borradores de apoyo: el profesional que los incorpora a la historia clínica es responsable de revisar su exactitud (Ley 41/2002).</p>
+      <p><strong>Propiedad intelectual y responsabilidad.</strong> El modelo clínico (variables, puntuaciones y actuaciones) es obra de sus autores y de la SEFH; se reproduce con cita expresa de la fuente. Se ofrece «tal cual», sin garantía de idoneidad para un uso clínico concreto. Avisos pendientes de la revisión que corresponda.</p>
+    </section>
+  </footer>
+  <script type="module" src="src/app.js"></script>
+</body></html>

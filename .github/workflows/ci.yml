@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Pruebas, build y E2E
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Pruebas unitarias e integración
+        run: npm test
+
+      - name: Build y comprobaciones estáticas
+        run: npm run build
+
+      - name: Instalar Playwright (Chromium)
+        run: |
+          npm install --no-save --no-package-lock playwright@1.56.1
+          npx playwright install --with-deps chromium
+
+      - name: Pruebas E2E
+        env:
+          E2E_OUT: e2e-output
+        run: mkdir -p e2e-output && npm run test:e2e
+
+      - name: Guardar PDF y capturas E2E
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-output
+          path: e2e-output
+          if-no-files-found: ignore
+          retention-days: 14

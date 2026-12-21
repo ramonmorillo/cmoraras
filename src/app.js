@@ -3,7 +3,9 @@
 import {VARIABLES, DIMENSIONS, MODEL, MAX_SCORE, PERIODICITY_TEXT, OVERRIDE_TEXT, DISEASE_GROUPS, DISEASE_SUGGESTIONS, PRIORITY_LABELS, INTERVENTION_STATUSES, SCORING,
   calculate, actionCatalog, exportCase, importCase, toCSV, normalizeCase, finalizeCase, validateClinicalValue, overrideIsValid, lowersPriority, parseAge, AGE_RANGE,
   JUSTIFICATION_MIN, REINFORCED_JUSTIFICATION_MIN, VERSION, variableById} from './clinical.js';
-import {analyzeText} from './extractor.js';
+import {mountExtractorPanel} from './cmo-ds/cmo-extractor-panel.js';
+import {adapter, withCase} from './extractor-adapter.js';
+import {analyzeText} from './extractor.js'; // solo para la enfermedad mencionada (informativa, no puntúa)
 import {allCases, saveCase, deleteCase, clearCases, saveDraft, loadDraft, clearDraft} from './storage.js';
 import {buildWorkflowState, detectNeeds} from './workflow.js';
 import {buildReport, reportToText} from './report.js';
@@ -184,7 +186,7 @@ function goToStage(stage, scroll = true) {
   announce(`Paso ${currentStage} de 7`);
   if (dirty) saveDraft(form, currentStage);
 }
-function begin(mode) { if (!validateIdentity()) return; form.entryMode = mode; if (mode === 'manual') goToStage(2); else { $('#assistantPanel').hidden = false; $('#assistantPanel').scrollIntoView({behavior: 'smooth'}); $('#clinicalText').focus(); } }
+function begin(mode) { if (!validateIdentity()) return; form.entryMode = mode; if (mode === 'manual') goToStage(2); else { $('#assistantPanel').hidden = false; $('#assistantPanel').scrollIntoView({behavior: 'smooth'}); $('#assistantPanel').querySelector('.cmo-xp__text')?.focus(); } }
 $('#startManual').onclick = () => begin('manual');
 $('#startAssisted').onclick = () => begin('assisted');
 document.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => { if (Number(b.dataset.go) > 1 && !validateIdentity()) return; goToStage(b.dataset.go); }; });
@@ -193,69 +195,27 @@ document.querySelectorAll('[data-next]').forEach(b => { b.onclick = () => { if (
 ['pseudo', 'hospital', 'pharmacist', 'nextReview', 'planNotes', 'planAgreements'].forEach(id => { $('#' + id).oninput = () => { markDirty(); update(); }; });
 ['overridePriority', 'overrideJustification', 'overrideMotive'].forEach(id => { $('#' + id).oninput = () => { form.override = {...readOverride()}; delete form.override.date; markOutdated(); update(); }; });
 
-// ---- Análisis asistido: tabla de revisión profesional de las 18 variables ----
-const STATUS_INFO = {detectado: ['Propuesta explícita', 'st-yes'], ausencia_explicita: ['Propuesta explícita (sin puntuación)', 'st-no'], dudoso: ['Requiere revisión', 'st-review'], contradictorio: ['Contradictorio: revisar', 'st-conflict'], no_atribuible: ['No atribuible al paciente (familiar)', 'st-review'], no_mencionado: ['Sin información en el texto', 'st-none']};
-const FIRM_STATUS = new Set(['detectado', 'ausencia_explicita']);
-let review = null; // solo en memoria; el texto clínico no se guarda en ningún sitio
-const proposalValue = x => x.proposal === 'set_age' ? (x.value ?? '') : x.proposal === 'pending' ? '' : x.proposal;
-function formValueLabel(v) { if (v.kind === 'age') return parseAge(form.age) === null ? '' : `${parseAge(form.age)} años`; const o = v.options.find(o => o.id === form.values?.[v.id]); return o ? o.label : ''; }
-
-$('#extract').onclick = () => {
-  const text = $('#clinicalText').value;
-  if (!text.trim()) { toast('Pegue un texto clínico seudonimizado antes de analizar.', true); $('#clinicalText').focus(); return; }
-  const analysis = analyzeText(text);
-  $('#clinicalText').value = ''; // el texto no se conserva
-  review = {items: analysis.items, disease: analysis.disease, decisions: {}};
-  renderReview(); $('#continueAssisted').hidden = false;
-};
-function reviewCounts() { const items = review.items, d = review.decisions; return {confirmed: items.filter(x => ['confirmed', 'edited'].includes(d[x.variableId])).length, rejected: items.filter(x => d[x.variableId] === 'rejected').length, pending: items.filter(x => !d[x.variableId] && x.status !== 'no_mencionado').length, none: items.filter(x => !d[x.variableId] && x.status === 'no_mencionado').length, firm: items.filter(x => FIRM_STATUS.has(x.status)).length, toReview: items.filter(x => ['dudoso', 'contradictorio', 'no_atribuible'].includes(x.status)).length, identified: items.filter(x => x.status !== 'no_mencionado').length}; }
-function bulkEligible() { return review.items.filter(x => { const sel = document.querySelector(`[data-review-value="${x.variableId}"]`), v = variableById(x.variableId); const current = v.kind === 'age' ? (parseAge(form.age) === null ? '' : String(parseAge(form.age))) : form.values?.[x.variableId]; return FIRM_STATUS.has(x.status) && !review.decisions[x.variableId] && sel && String(sel.value) === String(proposalValue(x)) && (!current || String(current) === String(proposalValue(x))); }); }
-function renderReview() {
-  const c = reviewCounts();
-  $('#extractSummary').hidden = false;
-  $('#extractSummary').innerHTML = `<div><strong>Información identificada en ${c.identified} de ${VARIABLES.length} variables</strong>: ${c.firm} propuestas explícitas y ${c.toReview} que requieren revisión. ${VARIABLES.length - c.identified} sin información en el texto: permanecen pendientes.<br><small>Estas cifras describen lo encontrado en el texto, no la exactitud clínica de la extracción. El texto pegado se ha borrado.</small></div><div class="review-counters" aria-live="polite"><span>Confirmadas <b>${c.confirmed}</b></span><span>Pendientes de revisión <b>${c.pending}</b></span><span>Descartadas <b>${c.rejected}</b></span><span>Sin información <b>${c.none}</b></span></div>`;
-  const dis = review.disease || [];
-  const disHtml = dis.length ? `<p class="help">Enfermedad mencionada en el texto: <strong>${escapeHtml(dis.map(d => `${d.name}${d.diagnosis === 'suspected' ? ' (sospecha / en estudio)' : d.diagnosis === 'confirmed' ? ' (confirmada)' : ''}`).join('; '))}</strong>. <button type="button" class="secondary" id="applyDisease">Usar como enfermedad principal</button> <small>Solo informativo; no puntúa.</small></p>` : '';
-  $('#extractResults').innerHTML = disHtml + Object.entries(DIMENSIONS).map(([dim, d]) => `<div class="table-wrap review-wrap"><table class="review-table"><caption>${escapeHtml(d.label)}</caption><thead><tr><th scope="col">Variable CMO</th><th scope="col">Dato identificado</th><th scope="col">Respuesta sugerida</th><th scope="col">Evidencia textual</th><th scope="col">Estado y advertencias</th><th scope="col">Acción</th></tr></thead><tbody>${review.items.filter(x => variableById(x.variableId).dim === dim).map(reviewRow).join('')}</tbody></table></div>`).join('')
-    + `<div class="bulk-confirm"><label class="inline-check"><input type="checkbox" id="bulkReviewed"> He revisado la evidencia de las propuestas explícitas</label><button type="button" id="bulkConfirm" class="primary" disabled>Confirmar propuestas explícitas revisadas</button><p class="help">Solo incorpora propuestas explícitas sin modificar y sin conflicto con datos ya registrados. Las dudosas, contradictorias, no atribuibles o sin información nunca se incorporan automáticamente.</p></div>`;
-  wireReview();
+// ---- Análisis asistido: panel común del CMO Design System (confirmar / corregir / rechazar / localizar / deshacer / limpiar) ----
+// El panel solo escribe en el formulario cuando el profesional decide; el texto pegado se borra al analizar y no se guarda.
+let assistedDisease = null; // enfermedad mencionada (informativa, no puntúa); solo en memoria
+function renderDiseaseHint() {
+  const box = $('#diseaseHint'); const dis = assistedDisease || [];
+  box.hidden = !dis.length;
+  box.innerHTML = dis.length ? `<p class="help">Enfermedad mencionada en el texto: <strong>${escapeHtml(dis.map(d => `${d.name}${d.diagnosis === 'suspected' ? ' (sospecha / en estudio)' : d.diagnosis === 'confirmed' ? ' (confirmada)' : ''}`).join('; '))}</strong>. Es informativa y no puntúa. <button type="button" id="applyDisease" class="secondary">Usar como enfermedad rara principal</button></p>` : '';
+  $('#applyDisease')?.addEventListener('click', () => { const d = dis[0]; form.disease = {...form.disease, name: d.name, diagnosis: d.diagnosis || form.disease?.diagnosis || ''}; $('#diseaseName').value = d.name; if (d.diagnosis) $('#diagnosis').value = d.diagnosis; markDirty(); update(); toast('Enfermedad registrada como principal; puede editarla.'); });
 }
-function reviewRow(x) {
-  const v = variableById(x.variableId), [label, cls] = STATUS_INFO[x.status], decision = review.decisions[x.variableId], pre = FIRM_STATUS.has(x.status) ? String(proposalValue(x)) : '';
-  const current = formValueLabel(v), ev = x.evidence || [];
-  const evidence = ev.length ? `<blockquote>${escapeHtml(ev[0].fragment || '—')}</blockquote>${ev.length > 1 ? `<details><summary>${ev.length} evidencias</summary><ul>${ev.map(e => `<li>${escapeHtml(e.fragment || '—')} <small>(${escapeHtml(e.rule)})</small></li>`).join('')}</ul></details>` : ''}` : '<span class="muted">—</span>';
-  const control = v.kind === 'age'
-    ? `<input type="number" min="${AGE_RANGE.min}" max="${AGE_RANGE.max}" step="1" data-review-value="${x.variableId}" aria-label="Edad propuesta" value="${escapeHtml(pre || (x.value ?? ''))}"${decision ? ' disabled' : ''}>`
-    : `<select data-review-value="${x.variableId}" aria-label="Respuesta para ${escapeHtml(v.label)}"${decision ? ' disabled' : ''}><option value="">— Sin valor —</option>${v.options.map(o => `<option value="${o.id}"${o.id === pre ? ' selected' : ''}>${escapeHtml(v.kind === 'weighted' ? optionText(o) : o.label)}</option>`).join('')}</select>`;
-  const decided = decision ? `<span class="decision decision-${decision}">${decision === 'rejected' ? 'Descartada' : decision === 'edited' ? 'Confirmada (corregida)' : 'Confirmada'}</span>${decision === 'rejected' ? ` <button type="button" class="secondary" data-review-undo="${x.variableId}">Revisar de nuevo</button>` : ''}`
-    : `<button type="button" data-review-accept="${x.variableId}" aria-label="Aceptar ${escapeHtml(v.label)}">Aceptar</button><button type="button" class="secondary" data-review-reject="${x.variableId}" aria-label="Rechazar ${escapeHtml(v.label)}">Rechazar</button>`;
-  return `<tr class="review-row ${cls}${decision ? ' is-decided' : ''}" data-row="${x.variableId}"><th scope="row" data-label="Variable CMO">${escapeHtml(v.label)}${current ? `<small class="current-value">En formulario: ${escapeHtml(current)}</small>` : ''}</th><td data-label="Dato identificado">${escapeHtml(x.finding) || '<span class="muted">—</span>'}</td><td data-label="Respuesta sugerida">${control}</td><td data-label="Evidencia textual" class="evidence">${evidence}</td><td data-label="Estado"><span class="status-badge ${cls}">${label}</span><small class="rule">${escapeHtml(x.rule)}</small></td><td data-label="Acción" class="review-actions">${decided}<span class="row-msg" aria-live="polite"></span></td></tr>`;
-}
-function wireReview() {
-  document.querySelectorAll('[data-review-accept]').forEach(b => { b.onclick = () => acceptReview(b.dataset.reviewAccept, false); });
-  document.querySelectorAll('[data-review-reject]').forEach(b => { b.onclick = () => { review.decisions[b.dataset.reviewReject] = 'rejected'; renderReview(); focusRow(b.dataset.reviewReject); }; });
-  document.querySelectorAll('[data-review-undo]').forEach(b => { b.onclick = () => { delete review.decisions[b.dataset.reviewUndo]; renderReview(); focusRow(b.dataset.reviewUndo); }; });
-  const box = $('#bulkReviewed'), btn = $('#bulkConfirm'), refresh = () => { const n = bulkEligible().length; btn.disabled = !box.checked || !n; btn.textContent = `Confirmar ${n} propuesta${n === 1 ? '' : 's'} explícita${n === 1 ? '' : 's'} revisada${n === 1 ? '' : 's'}`; };
-  box.onchange = refresh; document.querySelectorAll('[data-review-value]').forEach(s => { s.onchange = refresh; s.oninput = refresh; }); refresh();
-  btn.onclick = async () => { const list = bulkEligible(); if (!box.checked || !list.length) return; let n = 0; for (const x of list) if (await acceptReview(x.variableId, true)) n++; renderReview(); toast(`${n} propuesta(s) explícita(s) incorporadas. Revise las pendientes.`); };
-  $('#applyDisease')?.addEventListener('click', () => { const d = review.disease[0]; form.disease = {...form.disease, name: d.name, diagnosis: d.diagnosis || form.disease?.diagnosis || ''}; $('#diseaseName').value = d.name; $('#diagnosis').value = form.disease.diagnosis; markDirty(); update(); toast('Enfermedad registrada. Revise el grupo en Historia clínica.'); });
-}
-function focusRow(id) { document.querySelector(`[data-row="${id}"] select, [data-row="${id}"] input, [data-row="${id}"] button`)?.focus(); }
-/** Incorpora la decisión profesional de una fila. Nunca sobrescribe un dato existente sin confirmación explícita. */
-async function acceptReview(id, bulk) {
-  const x = review.items.find(i => i.variableId === id), v = variableById(id), sel = document.querySelector(`[data-review-value="${id}"]`), row = document.querySelector(`[data-row="${id}"] .row-msg`);
-  const value = sel?.value;
-  if (!value) { if (row) row.textContent = 'Seleccione o escriba una respuesta, o rechace la fila.'; sel?.focus(); return false; }
-  const currentLabel = formValueLabel(v), newLabel = v.kind === 'age' ? `${parseAge(value)} años` : v.options.find(o => o.id === value)?.label;
-  if (currentLabel && currentLabel !== newLabel) { if (bulk) return false; if (!await ask('Sustituir dato', `${v.label}: el formulario ya tiene «${currentLabel}». ¿Sustituirlo por «${newLabel}»?`, 'Sustituir')) return false; }
-  const result = v.kind === 'age' ? setClinicalVariable(id, null, value) : setClinicalVariable(id, value);
-  if (!result.ok) { if (row) row.textContent = result.message; return false; }
-  const decision = String(value) === String(proposalValue(x)) && FIRM_STATUS.has(x.status) ? 'confirmed' : 'edited';
-  review.decisions[id] = decision;
-  form.provenance = {...form.provenance, [id]: {source: 'extractor', decision, rule: x.rule, at: new Date().toISOString()}};
-  if (!bulk) { renderReview(); focusRow(id); }
-  return true;
-}
+const assistedPanel = mountExtractorPanel($('#extractorPanel'), {
+  adapter, uncertaintyAdapter: withCase(calculate), referenceDate: () => today(),
+  dimensionLabels: Object.fromEntries(Object.entries(DIMENSIONS).map(([k, d]) => [k, d.label])),
+  optionsOf: id => { const v = variableById(id); if (!v) return null; return v.kind === 'age' ? {type: 'number', min: AGE_RANGE.min, max: AGE_RANGE.max, step: 1} : {type: 'choice', options: v.options.map(o => ({value: o.id, label: o.label}))}; },
+  get: id => { if (id === 'age') return parseAge(form.age) === null ? '' : String(parseAge(form.age)); const val = form.values?.[id]; return val && val !== 'pending' ? val : ''; },
+  set: (id, value) => id === 'age' ? setClinicalVariable(id, null, value) : setClinicalVariable(id, value),
+  clear: id => { if (id === 'age') { form.age = ''; $('#age').value = ''; } else { const vals = {...form.values}; delete vals[id]; form.values = vals; const c = document.querySelector(`[data-var="${CSS.escape(id)}"]`); if (c) c.value = 'pending'; } markOutdated(); update(); },
+  // «digitalSkills» es informativa (no puntúa): se fija un valor neutro solo para que no figure como pendiente que afecte al nivel.
+  confirmed: () => { const c = {}; const y = parseAge(form.age); if (y !== null) c.age = String(y); for (const [id, v] of Object.entries(form.values || {})) if (v && v !== 'pending') c[id] = v; c.digitalSkills ??= 'sufficient'; return c; },
+  onProvenance: (id, info) => { const prov = {...form.provenance}; if (info) prov[id] = {...info, at: new Date().toISOString()}; else delete prov[id]; form.provenance = prov; markDirty(); },
+  onText: text => { assistedDisease = analyzeText(text).disease; renderDiseaseHint(); }
+});
 $('#continueAssisted').onclick = () => goToStage(2);
 
 // ---- Gestión de casos e informes ----
@@ -291,7 +251,7 @@ function finish(allowProvisional) {
   form = finalizeCase(form, pending.length ? 'provisional' : 'completed');
   persist(pending.length ? 'Estratificación validada como provisional y guardada en este navegador.' : 'Estratificación validada y guardada en este navegador.'); update(); goToStage(5);
 }
-function resetAssistant() { review = null; $('#assistantPanel').hidden = true; $('#extractSummary').hidden = true; $('#extractResults').innerHTML = ''; $('#continueAssisted').hidden = true; $('#clinicalText').value = ''; $('#copyStatus').textContent = ''; $('#pendingDialog').hidden = true; }
+function resetAssistant() { assistedPanel.reset(); assistedDisease = null; renderDiseaseHint(); $('#assistantPanel').hidden = true; $('#copyStatus').textContent = ''; $('#pendingDialog').hidden = true; }
 function clearValidation() { ['hospital', 'pharmacist', 'pseudo'].forEach(id => $('#' + id).removeAttribute('aria-invalid')); $('#validation').textContent = ''; }
 function showFieldError(id, msg) { $('#' + id).setAttribute('aria-invalid', 'true'); $('#validation').textContent = msg; $('#' + id).focus(); }
 function announce(msg) { $('#live').textContent = msg; }

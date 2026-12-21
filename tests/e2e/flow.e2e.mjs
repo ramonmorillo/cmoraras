@@ -109,15 +109,18 @@ test('flujo manual completo, informe, PDF, copia, guardado, exportación/importa
 test('flujo asistido: propuestas con evidencia, aceptar/corregir/rechazar, texto no conservado y mismo resultado que el manual', {skip}, async () => {
   const {page, errors, external, context} = await open();
   await identity(page); await page.click('#startAssisted');
-  await page.fill('#clinicalText', CASES.fabry.text); await page.click('#extract');
-  assert.equal(await page.inputValue('#clinicalText'), '');
-  assert.match(await page.textContent('#extractResults'), /Deseo gestacional/);
+  await page.fill('.cmo-xp__text', CASES.fabry.text); await page.click('[data-xp="analyze"]');
+  assert.equal(await page.inputValue('.cmo-xp__text'), '');
+  assert.match(await page.textContent('#extractorPanel'), /Deseo gestacional/);
   await page.screenshot({path: path.join(OUT, 'paso1-asistido.png'), fullPage: true});
   // Fila dudosa: el profesional corrige y acepta
-  await page.selectOption('[data-review-value="careComplexity"]', 'multi'); await page.click('[data-review-accept="careComplexity"]');
+  await page.selectOption('[data-xp-value="careComplexity"]', 'multi'); await page.click('[data-xp-accept="careComplexity"]');
+  // Interacciones es una variable de juicio profesional: el motor nuevo nunca la propone como firme; el profesional la valora y acepta
+  assert.match(await page.textContent('[data-xp-row="interactions"]'), /Requiere revisión/);
+  await page.selectOption('[data-xp-value="interactions"]', 'low'); await page.click('[data-xp-accept="interactions"]');
   // Rechazo de una propuesta explícita
-  await page.click('[data-review-reject="digitalSkills"]');
-  await page.check('#bulkReviewed'); await page.click('#bulkConfirm');
+  await page.click('[data-xp-reject="digitalSkills"]');
+  await page.check('[data-xp="bulkbox"]'); await page.click('[data-xp="bulk"]');
   await page.click('#applyDisease');
   await page.click('#continueAssisted');
   await page.selectOption('select[data-var="digitalSkills"]', 'difficulties');
@@ -136,6 +139,37 @@ test('flujo asistido: propuestas con evidencia, aceptar/corregir/rechazar, texto
   await page.click('[data-stage="5"] [data-back="4"]'); assert.ok(await page.isVisible('[data-stage="4"]'));
   await page.click('#newCase');
   assert.equal(await page.textContent('#completionCount'), '0 de 17');
+  assert.deepEqual(errors, []); assert.deepEqual(external, []);
+  await context.close();
+});
+
+test('panel de extracción asistida: iconos de estado, evidencia localizada, pregunta sugerida, deshacer, no sobrescritura y limpiar', {skip}, async () => {
+  const {page, errors, external, context} = await open();
+  await identity(page); await page.click('#startAssisted');
+  await page.fill('.cmo-xp__text', 'Mujer de 34 años. Enfermedad grave. Madre con depresión. Posibles efectos adversos con el tratamiento.'); await page.click('[data-xp="analyze"]');
+  const sev = await page.textContent('[data-xp-row="severity"]'); assert.match(sev, /✔/); assert.match(sev, /Propuesta explícita/);
+  assert.equal(await page.textContent('[data-xp-row="severity"] mark'), 'Enfermedad grave');
+  const psy = await page.textContent('[data-xp-row="psychiatric"]'); assert.match(psy, /○/); assert.match(psy, /Mención no atribuible/); assert.match(psy, /familiar/i); // el panel común muestra la mención descartada, sin proponer valor
+  assert.match(await page.textContent('[data-xp-row="adherence"]'), /○/);
+  assert.match(await page.textContent('[data-xp-row="adverseEffects"]'), /Pregunta sugerida/);
+  assert.match(await page.textContent('.cmo-xp__summary'), /Efecto de lo pendiente sobre el nivel/);
+  assert.match(await page.textContent('.cmo-xp__summary'), /Entrevista farmacéutica sugerida/);
+  // Aceptar y deshacer: restituye el valor anterior del formulario
+  await page.click('[data-xp-accept="severity"]');
+  assert.equal(await page.inputValue('select[data-var="severity"]'), 'severe');
+  await page.click('[data-xp-revert="severity"]');
+  assert.equal(await page.inputValue('select[data-var="severity"]'), 'pending'); // vuelve a «Pendiente»
+  // Nunca sobrescribe un dato manual sin confirmación explícita
+  await page.click('#continueAssisted');
+  await page.selectOption('select[data-var="severity"]', 'mild');
+  await page.click('[data-stage="2"] [data-back="1"]');
+  await page.click('[data-xp-accept="severity"]');
+  await page.click('button:has-text("Cancelar")');
+  assert.equal(await page.inputValue('select[data-var="severity"]'), 'mild');
+  // Limpiar análisis no modifica el formulario
+  await page.click('[data-xp="clear"]'); await page.click('.cmo-modal__actions button[value="ok"]');
+  await page.waitForSelector('.cmo-xp__summary', {state: 'detached'});
+  assert.equal(await page.inputValue('select[data-var="severity"]'), 'mild');
   assert.deepEqual(errors, []); assert.deepEqual(external, []);
   await context.close();
 });

@@ -1,7 +1,7 @@
 // Comprobaciones de publicación y copia a dist/ (opcional: GitHub Pages puede servir la raíz del repositorio).
 import fs from 'node:fs';
-const required = ['index.html', 'src/app.js', 'src/clinical.js', 'src/model/raras-model.js', 'src/extractor.js', 'src/storage.js', 'src/workflow.js', 'src/report.js', 'src/pdf.js', 'src/assessment.js', 'src/styles.css',
-  'src/cmo-ds/cmo-report.js', 'src/cmo-ds/cmo-pdf.js', 'src/cmo-ds/cmo-flow.js', 'src/cmo-ds/cmo-flow.css', 'src/cmo-ds/cmo-tokens.css', 'src/cmo-ds/cmo-components.css', 'src/cmo-ds/cmo-author-signature.js', 'src/cmo-ds/CMO-DS-VERSION.json'];
+const required = ['index.html', 'src/app.js', 'src/clinical.js', 'src/model/raras-model.js', 'src/extractor.js', 'src/extractor-adapter.js', 'src/storage.js', 'src/workflow.js', 'src/report.js', 'src/pdf.js', 'src/assessment.js', 'src/styles.css',
+  'src/cmo-ds/cmo-report.js', 'src/cmo-ds/cmo-pdf.js', 'src/cmo-ds/cmo-flow.js', 'src/cmo-ds/cmo-flow.css', 'src/cmo-ds/cmo-extractor-panel.js', 'src/cmo-ds/cmo-extractor-panel.css', 'src/cmo-ds/cmo-tokens.css', 'src/cmo-ds/cmo-components.css', 'src/cmo-ds/cmo-author-signature.js', 'src/cmo-ds/CMO-DS-VERSION.json'];
 for (const f of required) if (!fs.existsSync(f)) throw new Error(`Falta ${f}`);
 const jsFiles = dir => fs.readdirSync(dir, {withFileTypes: true}).flatMap(e => e.isDirectory() ? jsFiles(`${dir}/${e.name}`) : e.name.endsWith('.js') ? [`${dir}/${e.name}`] : []);
 for (const f of jsFiles('src')) {

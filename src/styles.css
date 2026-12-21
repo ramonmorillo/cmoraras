@@ -49,3 +49,6 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .kind-direct{border-left:4px solid #b4233c!important}.kind-info{border-style:dashed!important}
 .auto-rule{font-weight:800;color:#8b1d33}.prio-p1 span{color:#b4233c!important}.prio-p2 span{color:#a86500!important}.prio-p3 span{color:#11692f!important}
 .review-detail td,.review-detail th{vertical-align:top}.review-detail button{margin:0}
+
+.review-row mark{background:#fff0a8;color:inherit;padding:0 .1em;border-radius:.2em}.suggested-question,.suggested-interview{margin-top:.35rem;font-size:.85rem}.suggested-interview ol{padding-left:1.2rem}.suggested-question p{margin:.25rem 0}
+.extract-summary[hidden]{display:none}

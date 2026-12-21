@@ -183,9 +183,10 @@ export const adapter = {
 };
 
 /** Incertidumbre con el motor ORIGINAL calculate(). Dominio: opciones del modelo; edad: un representante por tramo. */
+// digitalSkills (informativa) no puntúa: está en el dominio solo para que el análisis la considere pendiente.
 export function withCase(calculate) {
   const domain = {};
-  for (const v of VARIABLES) { if (v.kind === 'info') continue; domain[v.id] = v.kind === 'age' ? ['1', '7', '15', '40', '70'] : v.options.map(o => o.id); }
+  for (const v of VARIABLES) { domain[v.id] = v.kind === 'age' ? ['1', '7', '15', '40', '70'] : v.options.map(o => o.id); }
   return {...adapter, uncertainty: {domain, levelOrder: ['P3', 'P2', 'P1'],
     evaluate: values => { const {age, ...rest} = values; const r = calculate({age: age === undefined ? undefined : String(age), values: rest}); return {score: r.total, level: r.calculatedPriority, automatic: r.automaticCauses.length > 0}; }}};
 }

@@ -3,7 +3,7 @@
 import {VARIABLES, DIMENSIONS, MODEL, MAX_SCORE, PERIODICITY_TEXT, OVERRIDE_TEXT, DISEASE_GROUPS, DISEASE_SUGGESTIONS, PRIORITY_LABELS, INTERVENTION_STATUSES, SCORING,
   calculate, actionCatalog, exportCase, importCase, toCSV, normalizeCase, finalizeCase, validateClinicalValue, overrideIsValid, lowersPriority, parseAge, AGE_RANGE,
   JUSTIFICATION_MIN, REINFORCED_JUSTIFICATION_MIN, VERSION, variableById} from './clinical.js';
-import {analyzeText} from './extractor.js';
+import {analyzeWithCore, uncertaintyFor, interviewFor, ENGINE_LABEL} from './extractor-bridge.js';
 import {allCases, saveCase, deleteCase, clearCases, saveDraft, loadDraft, clearDraft} from './storage.js';
 import {buildWorkflowState, detectNeeds} from './workflow.js';
 import {buildReport, reportToText} from './report.js';
@@ -203,9 +203,9 @@ function formValueLabel(v) { if (v.kind === 'age') return parseAge(form.age) ===
 $('#extract').onclick = () => {
   const text = $('#clinicalText').value;
   if (!text.trim()) { toast('Pegue un texto clínico seudonimizado antes de analizar.', true); $('#clinicalText').focus(); return; }
-  const analysis = analyzeText(text);
+  const analysis = analyzeWithCore(text, today());
   $('#clinicalText').value = ''; // el texto no se conserva
-  review = {items: analysis.items, disease: analysis.disease, decisions: {}};
+  review = {items: analysis.items, disease: analysis.disease, interview: analysis.interview, engine: analysis.engine, decisions: {}, prev: {}};
   renderReview(); $('#continueAssisted').hidden = false;
 };
 function reviewCounts() { const items = review.items, d = review.decisions; return {confirmed: items.filter(x => ['confirmed', 'edited'].includes(d[x.variableId])).length, rejected: items.filter(x => d[x.variableId] === 'rejected').length, pending: items.filter(x => !d[x.variableId] && x.status !== 'no_mencionado').length, none: items.filter(x => !d[x.variableId] && x.status === 'no_mencionado').length, firm: items.filter(x => FIRM_STATUS.has(x.status)).length, toReview: items.filter(x => ['dudoso', 'contradictorio', 'no_atribuible'].includes(x.status)).length, identified: items.filter(x => x.status !== 'no_mencionado').length}; }
@@ -213,25 +213,56 @@ function bulkEligible() { return review.items.filter(x => { const sel = document
 function renderReview() {
   const c = reviewCounts();
   $('#extractSummary').hidden = false;
-  $('#extractSummary').innerHTML = `<div><strong>Información identificada en ${c.identified} de ${VARIABLES.length} variables</strong>: ${c.firm} propuestas explícitas y ${c.toReview} que requieren revisión. ${VARIABLES.length - c.identified} sin información en el texto: permanecen pendientes.<br><small>Estas cifras describen lo encontrado en el texto, no la exactitud clínica de la extracción. El texto pegado se ha borrado.</small></div><div class="review-counters" aria-live="polite"><span>Confirmadas <b>${c.confirmed}</b></span><span>Pendientes de revisión <b>${c.pending}</b></span><span>Descartadas <b>${c.rejected}</b></span><span>Sin información <b>${c.none}</b></span></div>`;
+  $('#extractSummary').innerHTML = `<div><strong>Información identificada en ${c.identified} de ${VARIABLES.length} variables</strong>: ${c.firm} propuestas explícitas y ${c.toReview} que requieren revisión. ${VARIABLES.length - c.identified} sin información en el texto: permanecen pendientes.<br><small>Estas cifras describen lo encontrado en el texto, no la exactitud clínica de la extracción. El texto pegado se ha borrado. Motor: ${escapeHtml(review.engine || '')}.</small></div><div class="review-counters" aria-live="polite"><span>Confirmadas <b>${c.confirmed}</b></span><span>Pendientes de revisión <b>${c.pending}</b></span><span>Descartadas <b>${c.rejected}</b></span><span>Sin información <b>${c.none}</b></span></div>${uncertaintyHtml()}${interviewHtml()}<p><button type="button" class="secondary" id="clearExtraction">Limpiar análisis (no modifica el formulario)</button></p>`;
   const dis = review.disease || [];
   const disHtml = dis.length ? `<p class="help">Enfermedad mencionada en el texto: <strong>${escapeHtml(dis.map(d => `${d.name}${d.diagnosis === 'suspected' ? ' (sospecha / en estudio)' : d.diagnosis === 'confirmed' ? ' (confirmada)' : ''}`).join('; '))}</strong>. <button type="button" class="secondary" id="applyDisease">Usar como enfermedad principal</button> <small>Solo informativo; no puntúa.</small></p>` : '';
   $('#extractResults').innerHTML = disHtml + Object.entries(DIMENSIONS).map(([dim, d]) => `<div class="table-wrap review-wrap"><table class="review-table"><caption>${escapeHtml(d.label)}</caption><thead><tr><th scope="col">Variable CMO</th><th scope="col">Dato identificado</th><th scope="col">Respuesta sugerida</th><th scope="col">Evidencia textual</th><th scope="col">Estado y advertencias</th><th scope="col">Acción</th></tr></thead><tbody>${review.items.filter(x => variableById(x.variableId).dim === dim).map(reviewRow).join('')}</tbody></table></div>`).join('')
     + `<div class="bulk-confirm"><label class="inline-check"><input type="checkbox" id="bulkReviewed"> He revisado la evidencia de las propuestas explícitas</label><button type="button" id="bulkConfirm" class="primary" disabled>Confirmar propuestas explícitas revisadas</button><p class="help">Solo incorpora propuestas explícitas sin modificar y sin conflicto con datos ya registrados. Las dudosas, contradictorias, no atribuibles o sin información nunca se incorporan automáticamente.</p></div>`;
   wireReview();
 }
+/** Localiza en la frase la expresión que originó la propuesta (el texto completo ya no se conserva). */
+function markEvidence(e) {
+  const frag = e.fragment || '—', m = e.matched || '', i = m ? frag.indexOf(m) : -1;
+  return i < 0 ? escapeHtml(frag) : `${escapeHtml(frag.slice(0, i))}<mark>${escapeHtml(m)}</mark>${escapeHtml(frag.slice(i + m.length))}`;
+}
+function questionHtml(x) {
+  const q = x.question; if (!q || FIRM_STATUS.has(x.status)) return '';
+  return `<details class="suggested-question"><summary>Pregunta sugerida</summary><p>${escapeHtml(q.kind === 'confirmar' && q.confirmText ? q.confirmText : q.text || '')}</p>${q.why ? `<small>${escapeHtml(q.why)}</small>` : ''}</details>`;
+}
+/** Incertidumbre con el algoritmo original sobre lo ya confirmado por el profesional; si no es fiable, lo dice. */
+function uncertaintyHtml() {
+  const u = uncertaintyFor(form);
+  if (!u.reliable) return `<p class="help"><strong>Efecto de lo pendiente sobre la prioridad:</strong> no calculable de forma fiable todavía: hay demasiadas variables pendientes para enumerar las combinaciones con garantías. Confirme más variables para obtenerlo.</p>`;
+  const fn = id => variableById(id)?.label || id;
+  return `<p class="help"><strong>Efecto de lo pendiente sobre la prioridad (algoritmo original):</strong> ${u.pending.length ? `${u.pending.length} variable(s) pendiente(s); niveles posibles: ${escapeHtml(u.levels.map(l => PRIORITY_LABELS[l] || l).join(', '))}${u.decisive?.length ? `. Pueden modificar el nivel: ${escapeHtml(u.decisive.map(fn).join(', '))}` : ''}` : 'sin variables pendientes'}. <small>No es una estratificación definitiva.</small></p>`;
+}
+function interviewHtml() {
+  const items = interviewFor(review.interview, Object.keys(review.decisions).filter(id => review.decisions[id] !== 'rejected')).slice(0, 12);
+  if (!items.length) return '';
+  return `<details class="suggested-interview"><summary>Entrevista farmacéutica sugerida (${items.length}${review.interview.items.length > 12 ? '+' : ''})</summary><ol>${items.map(i => `<li><strong>${escapeHtml(i.label)}</strong> <small>(${escapeHtml(i.categoryLabel)})</small>: ${escapeHtml(i.kind === 'confirmar' && i.confirmText ? i.confirmText : i.text || '')}</li>`).join('')}</ol><p class="help">Preguntas generadas por reglas locales a partir de lo que falta o es dudoso; no sustituyen a la valoración del profesional.</p></details>`;
+}
 function reviewRow(x) {
   const v = variableById(x.variableId), [label, cls] = STATUS_INFO[x.status], decision = review.decisions[x.variableId], pre = FIRM_STATUS.has(x.status) ? String(proposalValue(x)) : '';
   const current = formValueLabel(v), ev = x.evidence || [];
-  const evidence = ev.length ? `<blockquote>${escapeHtml(ev[0].fragment || '—')}</blockquote>${ev.length > 1 ? `<details><summary>${ev.length} evidencias</summary><ul>${ev.map(e => `<li>${escapeHtml(e.fragment || '—')} <small>(${escapeHtml(e.rule)})</small></li>`).join('')}</ul></details>` : ''}` : '<span class="muted">—</span>';
+  const evidence = ev.length ? `<blockquote>${markEvidence(ev[0])}</blockquote>${ev.length > 1 ? `<details><summary>${ev.length} evidencias</summary><ul>${ev.map(e => `<li>${markEvidence(e)} <small>(${escapeHtml(e.rule)})</small></li>`).join('')}</ul></details>` : ''}` : '<span class="muted">—</span>';
   const control = v.kind === 'age'
     ? `<input type="number" min="${AGE_RANGE.min}" max="${AGE_RANGE.max}" step="1" data-review-value="${x.variableId}" aria-label="Edad propuesta" value="${escapeHtml(pre || (x.value ?? ''))}"${decision ? ' disabled' : ''}>`
     : `<select data-review-value="${x.variableId}" aria-label="Respuesta para ${escapeHtml(v.label)}"${decision ? ' disabled' : ''}><option value="">— Sin valor —</option>${v.options.map(o => `<option value="${o.id}"${o.id === pre ? ' selected' : ''}>${escapeHtml(v.kind === 'weighted' ? optionText(o) : o.label)}</option>`).join('')}</select>`;
-  const decided = decision ? `<span class="decision decision-${decision}">${decision === 'rejected' ? 'Descartada' : decision === 'edited' ? 'Confirmada (corregida)' : 'Confirmada'}</span>${decision === 'rejected' ? ` <button type="button" class="secondary" data-review-undo="${x.variableId}">Revisar de nuevo</button>` : ''}`
+  const decided = decision ? `<span class="decision decision-${decision}">${decision === 'rejected' ? 'Descartada' : decision === 'edited' ? 'Confirmada (corregida)' : 'Confirmada'}</span>${decision === 'rejected' ? ` <button type="button" class="secondary" data-review-undo="${x.variableId}">Revisar de nuevo</button>` : ` <button type="button" class="secondary" data-review-revert="${x.variableId}">Deshacer</button>`}`
     : `<button type="button" data-review-accept="${x.variableId}" aria-label="Aceptar ${escapeHtml(v.label)}">Aceptar</button><button type="button" class="secondary" data-review-reject="${x.variableId}" aria-label="Rechazar ${escapeHtml(v.label)}">Rechazar</button>`;
-  return `<tr class="review-row ${cls}${decision ? ' is-decided' : ''}" data-row="${x.variableId}"><th scope="row" data-label="Variable CMO">${escapeHtml(v.label)}${current ? `<small class="current-value">En formulario: ${escapeHtml(current)}</small>` : ''}</th><td data-label="Dato identificado">${escapeHtml(x.finding) || '<span class="muted">—</span>'}</td><td data-label="Respuesta sugerida">${control}</td><td data-label="Evidencia textual" class="evidence">${evidence}</td><td data-label="Estado"><span class="status-badge ${cls}">${label}</span><small class="rule">${escapeHtml(x.rule)}</small></td><td data-label="Acción" class="review-actions">${decided}<span class="row-msg" aria-live="polite"></span></td></tr>`;
+  return `<tr class="review-row ${cls}${decision ? ' is-decided' : ''}" data-row="${x.variableId}"><th scope="row" data-label="Variable CMO">${escapeHtml(v.label)}${current ? `<small class="current-value">En formulario: ${escapeHtml(current)}</small>` : ''}</th><td data-label="Dato identificado">${escapeHtml(x.finding) || '<span class="muted">—</span>'}</td><td data-label="Respuesta sugerida">${control}</td><td data-label="Evidencia textual" class="evidence">${evidence}</td><td data-label="Estado"><span class="status-badge ${cls}"><span aria-hidden="true">${x.icon}</span> ${label}</span><small class="rule">${escapeHtml(x.reason || x.rule)}</small>${questionHtml(x)}</td><td data-label="Acción" class="review-actions">${decided}<span class="row-msg" aria-live="polite"></span></td></tr>`;
+}
+/** Deshace una confirmación: restituye el valor que tenía el formulario antes de aceptar la propuesta. */
+function revertAccept(id) {
+  const v = variableById(id), prev = review.prev?.[id] ?? '';
+  if (v.kind === 'age') { form.age = prev; $('#age').value = prev; }
+  else { const vals = {...form.values}; if (prev) vals[id] = prev; else delete vals[id]; form.values = vals; const control = document.querySelector(`[data-var="${CSS.escape(id)}"]`); if (control) control.value = prev; }
+  const prov = {...form.provenance}; delete prov[id]; form.provenance = prov;
+  delete review.decisions[id]; markOutdated(); update(); renderReview(); focusRow(id); toast('Confirmación deshecha: se ha restituido el valor anterior del formulario.');
 }
 function wireReview() {
+  document.querySelectorAll('[data-review-revert]').forEach(b => { b.onclick = () => revertAccept(b.dataset.reviewRevert); });
+  $('#clearExtraction')?.addEventListener('click', async () => { if (!await ask('Limpiar análisis', 'Se descartarán las propuestas y decisiones de esta revisión. Los datos ya incorporados al formulario NO se modifican.', 'Limpiar')) return; review = null; $('#extractSummary').hidden = true; $('#extractResults').innerHTML = ''; $('#continueAssisted').hidden = true; toast('Análisis limpiado.'); });
   document.querySelectorAll('[data-review-accept]').forEach(b => { b.onclick = () => acceptReview(b.dataset.reviewAccept, false); });
   document.querySelectorAll('[data-review-reject]').forEach(b => { b.onclick = () => { review.decisions[b.dataset.reviewReject] = 'rejected'; renderReview(); focusRow(b.dataset.reviewReject); }; });
   document.querySelectorAll('[data-review-undo]').forEach(b => { b.onclick = () => { delete review.decisions[b.dataset.reviewUndo]; renderReview(); focusRow(b.dataset.reviewUndo); }; });
@@ -248,11 +279,12 @@ async function acceptReview(id, bulk) {
   if (!value) { if (row) row.textContent = 'Seleccione o escriba una respuesta, o rechace la fila.'; sel?.focus(); return false; }
   const currentLabel = formValueLabel(v), newLabel = v.kind === 'age' ? `${parseAge(value)} años` : v.options.find(o => o.id === value)?.label;
   if (currentLabel && currentLabel !== newLabel) { if (bulk) return false; if (!await ask('Sustituir dato', `${v.label}: el formulario ya tiene «${currentLabel}». ¿Sustituirlo por «${newLabel}»?`, 'Sustituir')) return false; }
+  review.prev[id] = v.kind === 'age' ? (form.age ?? '') : (form.values?.[id] ?? '');
   const result = v.kind === 'age' ? setClinicalVariable(id, null, value) : setClinicalVariable(id, value);
   if (!result.ok) { if (row) row.textContent = result.message; return false; }
   const decision = String(value) === String(proposalValue(x)) && FIRM_STATUS.has(x.status) ? 'confirmed' : 'edited';
   review.decisions[id] = decision;
-  form.provenance = {...form.provenance, [id]: {source: 'extractor', decision, rule: x.rule, at: new Date().toISOString()}};
+  form.provenance = {...form.provenance, [id]: {source: 'extractor', engine: ENGINE_LABEL, decision, rule: x.rule, at: new Date().toISOString()}};
   if (!bulk) { renderReview(); focusRow(id); }
   return true;
 }

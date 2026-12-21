@@ -1,5 +1,8 @@
 # Changelog
 
+## Sin publicar — diciembre de 2026
+- Análisis asistido migrado al panel común del CMO Design System (DS 0.4.0); retirados el panel propio y `src/extractor-bridge.js`. Sin cambios en el modelo, las reglas, las puntuaciones ni las prioridades.
+
 ## 1.0.0 — diciembre de 2026
 
 Primera versión de SIAF-CMO Enfermedades Raras.

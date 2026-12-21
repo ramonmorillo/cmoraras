@@ -66,12 +66,9 @@
         <article class="entry-card"><span class="card-icon" aria-hidden="true">≡</span><h3>Análisis asistido del texto clínico</h3><p>Detecte propuestas con el analizador local (sin conexión) y revíselas en una tabla antes de incorporarlas.</p><button type="button" id="startAssisted" class="primary">Analizar texto clínico</button></article>
       </div>
       <aside id="assistantPanel" class="panel assistant-panel" hidden>
-        <h3>Análisis asistido</h3>
-        <p class="notice">Pegue únicamente texto previamente seudonimizado. El análisis es local y determinista: no se envía a ningún servicio y el texto no se guarda. La herramienta ayuda a cumplimentar: no decide ni valida datos clínicos. Ninguna propuesta se incorpora sin su confirmación; la ausencia de información nunca se interpreta como respuesta negativa. El diagnóstico de una enfermedad rara no genera por sí solo propuestas de gravedad, dependencia, complejidad, adherencia ni necesidades sociales.</p>
-        <label for="clinicalText">Texto clínico seudonimizado</label><textarea id="clinicalText" placeholder="Pegue aquí el texto clínico sin nombres, NHC, DNI, fechas completas, dirección ni teléfono"></textarea>
-        <button type="button" id="extract">Analizar localmente</button>
-        <div id="extractSummary" class="extract-summary" hidden></div><div id="extractResults"></div>
-        <div class="stage-actions"><button type="button" id="continueAssisted" class="primary" hidden>Continuar a historia clínica</button></div>
+        <div id="extractorPanel"></div>
+        <div id="diseaseHint" hidden></div>
+        <div class="stage-actions"><button type="button" id="continueAssisted" class="primary">Continuar a historia clínica</button></div>
       </aside>
     </section>
 

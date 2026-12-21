@@ -89,3 +89,18 @@ test('el motor, el modelo y el extractor anterior siguen fijados por hash (sin m
   assert.equal(h('../src/model/raras-model.js'), expected['model/raras-model.js']);
   assert.equal(h('../src/extractor.js'), expected['extractor.js']);
 });
+
+// Incertidumbre con el algoritmo ORIGINAL sobre lo confirmado por el profesional (equivale a lo que el panel común usa vía `confirmed()`).
+const ALL_CONFIRMED = {age: '34', reproductive: 'no', severity: 'mild', progression: 'stable', crises: 'no', psychiatric: 'no', nonPsychiatric: 'no', careComplexity: 'single', modifyingTreatment: 'none', therapeuticComplexity: 'simple', interactions: 'low', adverseEffects: 'none', adherence: 'good', dependency: 'independent', qualityOfLife: 'preserved', training: 'adequate', digitalSkills: 'sufficient'};
+test('incertidumbre con el algoritmo original: fiable con pocas pendientes y explica por qué no cuando no lo es', () => {
+  const u = analyzeUncertainty(withCase(calculate), ALL_CONFIRMED);
+  assert.equal(u.reliable, true); assert.deepEqual(u.pending.sort(), ['socioeconomic']); assert.deepEqual(u.levels, ['P3']);
+  const none = analyzeUncertainty(withCase(calculate), {digitalSkills: 'sufficient'}); assert.equal(none.reliable, false); assert.ok(none.reason);
+});
+test('la asignación directa se respeta: con embarazo confirmado el nivel posible es P1', () => {
+  assert.deepEqual(analyzeUncertainty(withCase(calculate), {...ALL_CONFIRMED, age: '30', reproductive: 'yes'}).levels, ['P1']);
+});
+test('la entrevista excluye lo ya decidido: «adherence» pendiente genera pregunta', () => {
+  const r = run('Paciente en seguimiento.');
+  assert.ok(buildInterview(r, adapter).items.some(i => i.variableId === 'adherence'));
+});

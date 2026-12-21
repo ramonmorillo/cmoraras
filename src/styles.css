@@ -9,7 +9,7 @@
 @media print{.stepper,.stage:not([data-stage="7"]),button,input,select,textarea,.button-group{display:none!important}.stage[data-stage="7"]{display:block}.app-header{padding:0}.panel{box-shadow:none!important}body{background:#fff!important}}
 /* Auditoría pre-entrega 1.1.0: componentes añadidos (informe, intervenciones, avisos) */
 .header-actions{display:flex;flex-direction:column;align-items:flex-end;gap:.5rem}.header-actions button{margin:0}
-.main-pathology{margin-top:1rem;max-width:520px}.inline-check{display:flex;align-items:center;gap:.5rem;font-weight:600;margin:.3rem 0}.inline-check input{width:auto;margin:0}
+.main-pathology{margin-top:1rem;max-width:520px}.inline-check{display:flex;align-items:center;gap:.5rem;font-weight:600;margin:.3rem 0}.inline-check input{width:auto;margin:0}#bulkReviewed{flex:none;width:1.5rem;height:1.5rem}
 .var-card.is-pending{border-color:#e2a600!important;background:#fffdf5}.pending-row td{background:#fff8e3}
 .intervention-list{list-style:none;padding:0;margin:.5rem 0}.intervention{display:grid;grid-template-columns:1fr minmax(190px,240px);gap:.75rem;align-items:center;padding:.55rem .6rem;border-radius:10px;border:1px solid var(--cmo-rule);margin:.35rem 0}.intervention select{margin:0}.intervention .level{color:var(--cmo-ink-muted);font-weight:700}
 .intervention.status-done{background:#edf9f0;border-color:#6cad7b}.intervention.status-planned{background:#eef4ff;border-color:#7c9bd6}.intervention.status-not_applicable{opacity:.6}

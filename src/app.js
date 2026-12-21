@@ -271,7 +271,11 @@ function wireReview() {
   btn.onclick = async () => { const list = bulkEligible(); if (!box.checked || !list.length) return; let n = 0; for (const x of list) if (await acceptReview(x.variableId, true)) n++; renderReview(); toast(`${n} propuesta(s) explícita(s) incorporadas. Revise las pendientes.`); };
   $('#applyDisease')?.addEventListener('click', () => { const d = review.disease[0]; form.disease = {...form.disease, name: d.name, diagnosis: d.diagnosis || form.disease?.diagnosis || ''}; $('#diseaseName').value = d.name; $('#diagnosis').value = form.disease.diagnosis; markDirty(); update(); toast('Enfermedad registrada. Revise el grupo en Historia clínica.'); });
 }
-function focusRow(id) { document.querySelector(`[data-row="${id}"] select, [data-row="${id}"] input, [data-row="${id}"] button`)?.focus(); }
+function focusRow(id) {
+  document.querySelector(`[data-row="${id}"] select:not(:disabled), [data-row="${id}"] input:not(:disabled), [data-row="${id}"] button`)?.focus();
+  // Si la fila decidida no tiene control enfocable (select desactivado), el foco no debe caer al <body>: pasa a la siguiente fila pendiente o al resumen.
+  if (!document.querySelector('#assistantPanel')?.contains(document.activeElement)) { const next = document.querySelector('[data-review-accept]') || $('#extractSummary'); if (next) { if (!next.matches('button')) next.setAttribute('tabindex', '-1'); next.focus(); } }
+}
 /** Incorpora la decisión profesional de una fila. Nunca sobrescribe un dato existente sin confirmación explícita. */
 async function acceptReview(id, bulk) {
   const x = review.items.find(i => i.variableId === id), v = variableById(id), sel = document.querySelector(`[data-review-value="${id}"]`), row = document.querySelector(`[data-row="${id}"] .row-msg`);

@@ -51,3 +51,10 @@ Ninguna: el adaptador se escribió y se ejecutó una vez sobre el banco completo
 - Corregido durante la integración: el análisis de incertidumbre devolvía «no fiable» por no declarar `digitalSkills` (variable informativa) en el dominio; ahora se declara y no puntúa. Y un defecto previo de estilo: el recuadro de resumen vacío era visible antes de analizar (`display:flex` anulaba `hidden`).
 - Cambio de comportamiento respecto al panel anterior: «Interacciones» ya no se propone como firme (es de juicio profesional); el profesional la selecciona y acepta.
 - Pendiente en las demás herramientas: replicar esta integración (cada una tiene su propia interfaz).
+
+## Usabilidad del panel propio (medición técnica, diciembre de 2026)
+`scripts/usability-panel.mjs` (Playwright; texto sintético; 4 anchos). Es una medición técnica, **no** una prueba con usuarios.
+- Antes: casilla «He revisado la evidencia…» de 13 px (< 24 px, WCAG 2.2 AA 2.5.8); el foco caía al `<body>` en 16 de 16 aceptaciones por teclado (la fila decidida queda con el control desactivado), lo que obligaba a recomenzar el Tab desde el inicio: 224 pulsaciones para decidir 16 de 18 filas.
+- Después: casilla de 24 px y el foco pasa a la siguiente fila pendiente (o al resumen): 0 pérdidas de foco; 18 de 18 filas decididas con 68 pulsaciones (2 con selección manual).
+- Sin cambios: sin desbordamiento horizontal de página, contraste mínimo de estado 5,92:1, sin indicadores de foco ausentes, sin errores JS ni peticiones externas. 54 de 61 controles quedan por debajo de 44 px de alto (no es requisito AA).
+- Solo interfaz; sin cambios en la lógica clínica, el puente ni el motor.
